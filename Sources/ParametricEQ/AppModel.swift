@@ -9,6 +9,7 @@
 import Foundation
 import SwiftUI
 import AppKit
+import CoreAudio
 import ServiceManagement
 import UniformTypeIdentifiers
 import EQCore
@@ -39,6 +40,10 @@ final class AppModel: ObservableObject {
 
     /// Latest engine lifecycle state (mirrors SystemAudioEngine).
     @Published private(set) var engineState: AudioEngineState = .idle
+
+    @Published private(set) var playbackDevices: [PlaybackDevice] = []
+    @Published private(set) var selectedOutputDevice: AudioDeviceID?
+    private var playbackDeviceListeners: [(AudioObjectPropertySelector, AudioObjectPropertyListenerBlock)] = []
 
     /// Active audio format shown in the footer.
     @Published private(set) var format: AudioEngineFormat?
@@ -142,6 +147,8 @@ final class AppModel: ObservableObject {
             self?.spectrumModel.level = level
         }
 
+        observePlaybackDevices()
+        refreshPlaybackDevices()
         refreshLaunchAtLogin()
         if isEnabled || demoMode {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
@@ -188,7 +195,35 @@ final class AppModel: ObservableObject {
 
     /// Current output device name for the footer.
     var outputDeviceLabel: String {
-        format?.deviceName ?? "System output"
+        playbackDevices.first { $0.id == selectedOutputDevice }?.name ?? format?.deviceName ?? "System output"
+    }
+
+    func selectPlaybackDevice(_ device: PlaybackDevice) {
+        guard selectedOutputDevice != device.id else { return }
+        do {
+            try AudioObjectReader.setDefaultOutputDevice(device.id)
+            if isStarting { retry() }
+        } catch {
+            showToast("Could not switch to \(device.name)")
+        }
+        refreshPlaybackDevices()
+    }
+
+    private func refreshPlaybackDevices() {
+        playbackDevices = AudioObjectReader.playbackDevices()
+        selectedOutputDevice = AudioObjectReader.defaultOutputDevice()
+    }
+
+    private func observePlaybackDevices() {
+        for selector in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultOutputDevice] {
+            var address = AudioObjectPropertyAddress(selector)
+            let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+                Task { @MainActor in self?.refreshPlaybackDevices() }
+            }
+            if AudioObjectAddPropertyListenerBlock(.system, &address, .main, listener) == noErr {
+                playbackDeviceListeners.append((selector, listener))
+            }
+        }
     }
 
     /// Number of enabled bands, shown in the graph badge and footer.
@@ -335,24 +370,6 @@ final class AppModel: ObservableObject {
         var band = settings.bands[index]
         update(&band)
         settings.bands[index] = band.normalized()
-    }
-
-    /// Inspector frequency slider setter.
-    func setFrequency(_ value: Double) {
-        guard let id = selectedBandID else { return }
-        updateBand(id: id) { $0.frequency = value }
-    }
-
-    /// Inspector gain slider setter.
-    func setGain(_ value: Double) {
-        guard let id = selectedBandID else { return }
-        updateBand(id: id) { $0.gain = value }
-    }
-
-    /// Inspector Q slider setter.
-    func setQ(_ value: Double) {
-        guard let id = selectedBandID else { return }
-        updateBand(id: id) { $0.q = value }
     }
 
     /// Changes the selected band’s filter shape and zeroes gain for shapes
@@ -654,6 +671,12 @@ final class AppModel: ObservableObject {
     /// Called from AppDelegate termination: flush settings, stop audio and
     /// the analyzer.
     func shutdown() {
+        for (selector, listener) in playbackDeviceListeners {
+            var address = AudioObjectPropertyAddress(selector)
+            AudioObjectRemovePropertyListenerBlock(.system, &address, .main, listener)
+        }
+        playbackDeviceListeners.removeAll()
+
         saveWorkItem?.cancel()
         saveNow()
         engine.stop()

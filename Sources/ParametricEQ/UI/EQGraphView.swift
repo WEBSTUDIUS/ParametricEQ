@@ -111,6 +111,7 @@ struct EQGraphView: View {
         let frequency: Double
         let gain: Double
         let q: Double
+        let canMove: Bool
     }
 
     /// Builds the graph geometry and all layers.
@@ -195,6 +196,7 @@ struct EQGraphView: View {
                 hoveredBandID = hovering ? band.id : (hoveredBandID == band.id ? nil : hoveredBandID)
             }
             .gesture(dragGesture(for: band, plot: plot))
+            .onTapGesture { model.select(band.id) }
             .contextMenu {
                 Button("Reset Gain & Q") {
                     model.select(band.id)
@@ -223,26 +225,27 @@ struct EQGraphView: View {
     /// Drag behaviour: horizontal = frequency, vertical = gain; ⇧-drag or
     /// a non-gain filter uses vertical motion for Q.
     private func dragGesture(for band: EQBand, plot: GraphPlot) -> some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .named("eqGraph"))
+        DragGesture(minimumDistance: 4, coordinateSpace: .named("eqGraph"))
             .onChanged { gesture in
                 if dragState?.bandID != band.id {
                     dragState = BandDragState(
                         bandID: band.id,
                         frequency: band.frequency,
                         gain: band.gain,
-                        q: band.q
+                        q: band.q,
+                        canMove: model.selectedBandID == band.id
                     )
                     model.select(band.id)
                 }
-                guard let start = dragState else { return }
+                guard let start = dragState, start.canMove else { return }
 
-                let frequency = plot.frequency(for: gesture.location.x)
+                let frequency = plot.frequency(for: plot.x(for: start.frequency) + gesture.translation.width)
                 model.updateBand(id: band.id) { current in
                     current.frequency = frequency
                     if NSEvent.modifierFlags.contains(.shift) {
                         current.q = start.q * pow(2, -Double(gesture.translation.height) / 85)
                     } else if band.type.usesGain {
-                        current.gain = plot.decibels(for: gesture.location.y)
+                        current.gain = plot.decibels(for: plot.y(for: start.gain) + gesture.translation.height)
                     } else {
                         current.q = start.q * pow(2, -Double(gesture.translation.height) / 85)
                     }

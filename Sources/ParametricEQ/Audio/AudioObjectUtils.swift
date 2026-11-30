@@ -54,6 +54,11 @@ extension AudioObjectPropertyAddress {
     }
 }
 
+struct PlaybackDevice: Identifiable {
+    let id: AudioDeviceID
+    let name: String
+}
+
 /// Synchronous wrappers around `AudioObjectGetPropertyData`.
 /// All functions are safe to call from the control queue, never from the
 /// real-time render thread.
@@ -73,6 +78,44 @@ enum AudioObjectReader {
         )
         guard status == noErr, deviceID != AudioDeviceID.unknown else { return nil }
         return deviceID
+    }
+
+    static func playbackDevices() -> [PlaybackDevice] {
+        var address = AudioObjectPropertyAddress(kAudioHardwarePropertyDevices)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(.system, &address, 0, nil, &size) == noErr else {
+            return []
+        }
+        let stride = MemoryLayout<AudioDeviceID>.stride
+        var ids = [AudioDeviceID](repeating: .unknown, count: Int(size) / stride)
+        let status = ids.withUnsafeMutableBytes { buffer -> OSStatus in
+            guard let base = buffer.baseAddress else { return noErr }
+            return AudioObjectGetPropertyData(.system, &address, 0, nil, &size, base)
+        }
+        guard status == noErr else { return [] }
+
+        return ids.prefix(Int(size) / stride).compactMap { id in
+            var streams = AudioObjectPropertyAddress(
+                kAudioDevicePropertyStreams,
+                scope: kAudioObjectPropertyScopeOutput
+            )
+            var streamBytes: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &streamBytes) == noErr,
+                  streamBytes > 0, let name = deviceName(id) else { return nil }
+            return PlaybackDevice(id: id, name: name)
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    static func setDefaultOutputDevice(_ id: AudioDeviceID) throws {
+        var address = AudioObjectPropertyAddress(kAudioHardwarePropertyDefaultOutputDevice)
+        var device = id
+        let status = AudioObjectSetPropertyData(
+            .system, &address, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &device
+        )
+        guard status == noErr else {
+            throw AudioObjectError.propertyFailed(selector: address.mSelector, status: status)
+        }
     }
 
     /// Reads the persistent UID string used to build the aggregate device.

@@ -11,6 +11,9 @@ import EQCore
 /// enable/delete actions.
 struct BandStripView: View {
     @ObservedObject var model: AppModel
+    @State private var leadingBandID: UUID?
+
+    private var bandIDs: [UUID] { model.settings.bands.map(\.id) }
 
     /// Header row with band count/add button and the horizontally scrolling
     /// chip list.
@@ -25,6 +28,8 @@ struct BandStripView: View {
                     .font(.mono(8, .regular))
                     .foregroundStyle(Theme.faint)
                 Spacer()
+                scrollButton(offset: -1, systemName: "chevron.left", label: "Scroll bands left")
+                scrollButton(offset: 1, systemName: "chevron.right", label: "Scroll bands right")
                 if model.settings.bands.count < EQBandLimits.maxBands {
                     Button {
                         model.addBand()
@@ -46,19 +51,45 @@ struct BandStripView: View {
                 }
             }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 7) {
                     ForEach(Array(model.settings.bands.enumerated()), id: \.element.id) { index, band in
                         bandChip(index: index, band: band)
                     }
                 }
+                .scrollTargetLayout()
                 .padding(.vertical, 1)
+                .frame(height: 40)
             }
+            .scrollPosition(id: $leadingBandID, anchor: .leading)
+            .scrollIndicators(.visible)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 14)
         .padding(.top, 11)
         .padding(.bottom, 10)
         .background(PanelBackground())
+    }
+
+    private func scrollButton(offset: Int, systemName: String, label: String) -> some View {
+        let ids = bandIDs
+        let current = leadingBandID.flatMap { ids.firstIndex(of: $0) } ?? 0
+        let target = current + offset
+        return Button {
+            guard ids.indices.contains(target) else { return }
+            withAnimation(.easeOut(duration: 0.2)) {
+                leadingBandID = ids[target]
+            }
+        } label: {
+            Image(systemName: systemName)
+                .font(.system(size: 9, weight: .semibold))
+                .frame(width: 20, height: 18)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(ids.indices.contains(target) ? Theme.subtext : Theme.faint)
+        .disabled(!ids.indices.contains(target))
+        .accessibilityLabel(label)
+        .help(label)
     }
 
     /// Builds one compact band chip. The selected chip uses the band colour

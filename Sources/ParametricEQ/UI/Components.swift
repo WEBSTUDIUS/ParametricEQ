@@ -187,6 +187,7 @@ struct NumericParameterField: View {
     var accent: Color = Theme.accent
 
     @State private var text: String
+    @State private var displayedValue: Double
     @FocusState private var focused: Bool
 
     init(
@@ -200,6 +201,7 @@ struct NumericParameterField: View {
         self.kind = kind
         self.accent = accent
         self._text = State(initialValue: kind.format(value.wrappedValue))
+        self._displayedValue = State(initialValue: value.wrappedValue)
     }
 
     var body: some View {
@@ -219,7 +221,7 @@ struct NumericParameterField: View {
                     if !isFocused { commit() }
                 }
                 .onChange(of: value) { _, newValue in
-                    if !focused { text = kind.format(newValue) }
+                    display(newValue)
                 }
                 .help("Type an exact value and press Return")
 
@@ -239,17 +241,22 @@ struct NumericParameterField: View {
                         .stroke(focused ? accent.opacity(0.45) : Theme.stroke, lineWidth: 1)
                 )
         )
-        .onAppear { text = kind.format(value) }
+        .onAppear { display(value) }
     }
 
     private func commit() {
-        guard let parsed = kind.parse(text), parsed.isFinite else {
-            text = kind.format(value)
-            return
+        let current = value
+        if current == displayedValue,
+           text != kind.format(displayedValue),
+           let parsed = kind.parse(text), parsed.isFinite {
+            value = parsed.clamped(to: range)
         }
-        let clamped = parsed.clamped(to: range)
-        if clamped != value { value = clamped }
-        text = kind.format(clamped)
+        display(value)
+    }
+
+    private func display(_ value: Double) {
+        displayedValue = value
+        text = kind.format(value)
     }
 }
 

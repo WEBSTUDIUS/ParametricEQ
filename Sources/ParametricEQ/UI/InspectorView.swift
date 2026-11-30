@@ -27,6 +27,7 @@ struct InspectorView: View {
             VStack(spacing: 16) {
                 if let band = selectedBand, let index = selectedIndex {
                     bandSection(band: band, index: index)
+                        .id(band.id)
                 } else {
                     Panel {
                         EmptyBandPlaceholder()
@@ -45,7 +46,11 @@ struct InspectorView: View {
     /// Band header (enable/type), large frequency readout, three parameter
     /// sliders and reset/delete/add actions.
     private func bandSection(band: EQBand, index: Int) -> some View {
-        Panel(padding: 15) {
+        let frequency = bandValue(\.frequency, for: band)
+        let gain = bandValue(\.gain, for: band)
+        let q = bandValue(\.q, for: band)
+
+        return Panel(padding: 15) {
             VStack(spacing: 14) {
                 HStack(spacing: 8) {
                     Text("BAND \(String(format: "%02d", index + 1))")
@@ -122,10 +127,7 @@ struct InspectorView: View {
                         accent: accent,
                         customValue: AnyView(
                             NumericParameterField(
-                                value: Binding(
-                                    get: { band.frequency },
-                                    set: { model.setFrequency($0) }
-                                ),
+                                value: frequency,
                                 range: 20...20_000,
                                 kind: .frequency,
                                 accent: accent
@@ -133,10 +135,7 @@ struct InspectorView: View {
                         )
                     ) {
                         LogSlider(
-                            value: Binding(
-                                get: { band.frequency },
-                                set: { model.setFrequency($0) }
-                            ),
+                            value: frequency,
                             range: 20...20_000,
                             accent: accent
                         )
@@ -150,10 +149,7 @@ struct InspectorView: View {
                         customValue: band.type.usesGain
                             ? AnyView(
                                 NumericParameterField(
-                                    value: Binding(
-                                        get: { band.gain },
-                                        set: { model.setGain($0) }
-                                    ),
+                                    value: gain,
                                     range: -18...18,
                                     kind: .gain,
                                     accent: accent
@@ -162,10 +158,7 @@ struct InspectorView: View {
                             : nil
                     ) {
                         ThinSlider(
-                            value: Binding(
-                                get: { band.gain },
-                                set: { model.setGain($0) }
-                            ),
+                            value: gain,
                             range: -18...18,
                             accent: accent,
                             isEnabled: band.type.usesGain
@@ -178,10 +171,7 @@ struct InspectorView: View {
                         accent: accent,
                         customValue: AnyView(
                             NumericParameterField(
-                                value: Binding(
-                                    get: { band.q },
-                                    set: { model.setQ($0) }
-                                ),
+                                value: q,
                                 range: 0.1...18,
                                 kind: .q,
                                 accent: accent
@@ -189,10 +179,7 @@ struct InspectorView: View {
                         )
                     ) {
                         LogSlider(
-                            value: Binding(
-                                get: { band.q },
-                                set: { model.setQ($0) }
-                            ),
+                            value: q,
                             range: 0.1...18,
                             accent: accent
                         )
@@ -222,6 +209,17 @@ struct InspectorView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+
+    private func bandValue(_ keyPath: WritableKeyPath<EQBand, Double>, for band: EQBand) -> Binding<Double> {
+        Binding(
+            get: {
+                model.settings.bands.first { $0.id == band.id }?[keyPath: keyPath] ?? band[keyPath: keyPath]
+            },
+            set: { value in
+                model.updateBand(id: band.id) { $0[keyPath: keyPath] = value }
+            }
+        )
     }
 
     // MARK: - Output

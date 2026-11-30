@@ -287,16 +287,36 @@ struct FooterBar: View {
     /// Footer layout and the gear menu with spectrum/login/reset actions.
     var body: some View {
         HStack(spacing: 12) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(model.isRunning ? Theme.green : Theme.faint)
-                    .frame(width: 4, height: 4)
-                Text(model.outputDeviceLabel.uppercased())
-                    .font(.mono(8, .medium))
-                    .tracking(0.7)
-                    .foregroundStyle(Theme.faint)
-                    .lineLimit(1)
+            Menu {
+                ForEach(model.playbackDevices) { device in
+                    Button {
+                        model.selectPlaybackDevice(device)
+                    } label: {
+                        if device.id == model.selectedOutputDevice {
+                            Label(device.name, systemImage: "checkmark")
+                        } else {
+                            Text(device.name)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(model.isRunning ? Theme.green : Theme.faint)
+                        .frame(width: 4, height: 4)
+                    Text(model.outputDeviceLabel.uppercased())
+                        .tracking(0.7)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                }
+                .font(.mono(8, .medium))
+                .foregroundStyle(Theme.faint)
             }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .disabled(model.playbackDevices.isEmpty)
+            .help("Change the macOS playback device")
 
             Text("·")
                 .foregroundStyle(Theme.faint.opacity(0.4))
