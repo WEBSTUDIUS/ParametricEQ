@@ -39,7 +39,7 @@
 ./run.sh        # собрать и открыть
 ./install.sh    # установить в /Applications (fallback ~/Applications)
 ./test.sh       # DSP self-tests (68 проверок)
-./make_dmg.sh   # dist/ParametricEQ-1.0.1.dmg
+./make_dmg.sh   # dist/ParametricEQ-1.0.2.dmg
 ```
 
 Приложение подписано ad-hoc. Для локальной сборки этого достаточно; для распространения нужна подпись Developer ID и notarization.

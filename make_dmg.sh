@@ -4,9 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION="1.0.1"
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
 OUT_DIR="${1:-dist}"
-APP="$OUT_DIR/Parametric EQ.app"
+APP="dist/Parametric EQ.app"
 STAGE=".tmp/dmg-stage"
 DMG="$OUT_DIR/ParametricEQ-$VERSION.dmg"
 
